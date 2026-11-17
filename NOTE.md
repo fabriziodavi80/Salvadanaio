@@ -1,7 +1,7 @@
 # Salvadanaio: note di progetto
 
 > Promemoria per riprendere il lavoro in una nuova chat.
-> Aggiornato all'8 ottobre 2026, versione **2.3** (formato dati `DATA_V = 2`).
+> Aggiornato all'8 ottobre 2026, versione **2.3.1** (formato dati `DATA_V = 2`).
 
 - App: https://fabriziodavi80.github.io/salvadanaio/
 - Guida rapida da condividere: https://fabriziodavi80.github.io/salvadanaio/guida.html
@@ -87,7 +87,7 @@ S = {
   - budget = max(stipendio previsto, entrate registrate) − obiettivo;
   - spese fisse = ricorrenti + quote, escluse dal budget settimanale;
   - budget della settimana = budget variabile residuo ripartito sui giorni rimasti;
-  - previsione di risparmio = entrate − quote − fisse − spese variabili / frazione del mese trascorsa.
+  - previsione di risparmio = entrate − quote − fisse − (rettifiche + spese con data futura, contate una volta) − altre spese variabili già avvenute / frazione del mese trascorsa (dalla 2.3.1).
 - Stato della settimana: verde se la spesa è ≤ ritmo + 5%, giallo sopra, rosso oltre il budget.
 
 ### Prestazioni (test dell'8 ottobre)

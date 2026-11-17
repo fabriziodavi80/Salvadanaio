@@ -271,7 +271,7 @@ details.help b{color:var(--text)}
    Tutti i dati restano nel telefono (localStorage).
    ========================================================= */
 const KEY='salvadanaio.v1';
-const APP_VERSION='2.3';
+const APP_VERSION='2.3.1';
 const DATA_V=2;
 
 /* ---------------- categorie ---------------- */
@@ -518,7 +518,15 @@ function plan(m,ref){
   const elapsed=day/dim(m);
   const varOut=spendBetween(first,last,true);
   const recOut=r2(f.real-varOut);
-  const projected=r2(income-f.quota-Math.max(recPlanned,recOut)-varOut/elapsed);
+  /* previsione: si proiettano a fine mese solo le spese di tutti i giorni già avvenute;
+     rettifiche e spese con data futura (già note) contano una volta sola */
+  let extrap=0, once=0;
+  for(const t of S.tx){
+    if(!t.date.startsWith(m)||t.rec)continue;
+    const v=effSpend(t); if(!v)continue;
+    if(t.type==='adj'||t.date>ref)once+=v; else extrap+=v;
+  }
+  const projected=r2(income-f.quota-Math.max(recPlanned,recOut)-once-extrap/elapsed);
   return {m,inc:f.inc,out:f.out,quota:f.quota,income,goal,budget,fixed,varBudget,weeks,elapsed,day,remainingBudget:r2(budget-f.out),saving:r2(income-f.out),projected};
 }
 function status(spent,budget,elapsed){
@@ -734,7 +742,7 @@ function renderHome(){
 
   ${homeOn('last')?`<div class="card">
     <h3>Ultimi movimenti ${S.tx.length?chipBtn('seeAll','Tutti'):''}</h3>
-    ${last.length?last.map(txRow).join(''):'<div class="empty">Nessun movimento ancora.<br>Tocca <b style="color:var(--gold2)">+</b> per registrare la prima spesa.</div>'}
+    ${last.length?last.map(t=>txRow(t)).join(''):'<div class="empty">Nessun movimento ancora.<br>Tocca <b style="color:var(--gold2)">+</b> per registrare la prima spesa.</div>'}
   </div>`:''}`;
   document.querySelectorAll('#v-home [data-w]').forEach(b=>b.onclick=()=>alignSheet(b.dataset.w));
   document.querySelectorAll('#v-home [data-fund]').forEach(b=>b.onclick=()=>fundSheet(S.funds.find(f=>f.id===b.dataset.fund)));
@@ -914,7 +922,7 @@ function homeSheet(){
 /* ---------------- COME FUNZIONA ---------------- */
 const HELP=[
  ['👋','Le basi',`In alto vedi quanti soldi hai: <b>conto corrente</b> e <b>contanti</b>. Con il pulsante <b>+</b> registri:<br>• <b>Uscita</b>: una spesa, pagata con conto/carta o in contanti;<br>• <b>Entrata</b>: stipendio, rimborsi spese, regali ricevuti…;<br>• <b>Prelevamento</b>: quando prendi contanti al bancomat. <b>Non è una spesa</b>: i soldi passano solo dal conto al portafoglio. Da qui c'è anche il <i>Versamento</i>, quando porti contanti in banca.<br>Tocca un movimento per modificarlo o eliminarlo.`],
- ['📆','Budget della settimana e del mese',`<b>Budget del mese</b> = entrate previste (lo stipendio indicato, o quello che hai davvero incassato se è di più) − il tuo <b>obiettivo di risparmio</b>.<br>Le spese fisse (affitto, bollette ricorrenti, quote degli accantonamenti) vengono tolte subito; quello che resta viene diviso fra le settimane.<br>Se una settimana spendi di più, le successive si riducono da sole. Verde = in linea, giallo = sopra il ritmo, rosso = fuori budget.<br>La <b>previsione</b> ti dice quanto risparmierai a fine mese se continui così.`],
+ ['📆','Budget della settimana e del mese',`<b>Budget del mese</b> = entrate previste (lo stipendio indicato, o quello che hai davvero incassato se è di più) − il tuo <b>obiettivo di risparmio</b>.<br>Le spese fisse (affitto, bollette ricorrenti, quote degli accantonamenti) vengono tolte subito; quello che resta viene diviso fra le settimane.<br>Se una settimana spendi di più, le successive si riducono da sole. Verde = in linea, giallo = sopra il ritmo, rosso = fuori budget.<br>La <b>previsione</b> ti dice quanto risparmierai a fine mese se continui così: proietta le spese di tutti i giorni, mentre rettifiche e spese con data futura contano una volta sola.`],
  ['⚖️','Allinea i saldi',`Ogni tanto controlla il saldo vero della banca e i contanti nel portafoglio, e tocca <b>allinea</b>.<br>Se coincide, basta "È corretto". Se no, scrivi il saldo reale: la differenza viene registrata come <b>rettifica</b> (se mancano soldi conta come spesa non registrata).<br>È la cosa più importante per avere numeri affidabili: l'app te lo ricorda dopo 14 giorni (lo puoi cambiare in Impostazioni).`],
  ['🔁','Movimenti ricorrenti',`Stipendio, affitto, abbonamenti: impostali in <b>Impostazioni → Movimenti ricorrenti</b> e verranno registrati da soli ogni mese nel giorno indicato. Se una bolletta cambia importo, modifica il singolo movimento.`],
  ['⚡','Spese rapide',`Le spese che fai sempre uguali (caffè, pieno, pranzo) diventano pulsanti sotto la liquidità: <b>un tocco e sono registrate</b>. Subito dopo compare <b>ANNULLA</b> per qualche secondo. L'app ti suggerisce quelle che ripeti più spesso.`],
