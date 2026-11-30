@@ -254,6 +254,14 @@ details.help b{color:var(--text)}
 .mp-g button.on{background:var(--gold);border-color:var(--gold);color:#1b1506;font-weight:600}
 .mp-g button:disabled{opacity:.3}
 .mp-clear{width:100%;margin-top:8px;padding:10px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--text2);font-size:14px}
+
+/* ---------- v2.4: carta di credito, verifica ---------- */
+.cardrow{display:flex;gap:10px;margin-top:10px;position:relative;z-index:1}
+.cardrow .wallet{flex:1}
+.paycard{flex:none;width:74px;border-radius:12px;border:1px solid rgba(212,175,55,.45);background:var(--gold-dim);color:var(--gold2);font-size:12px;font-weight:600;line-height:1.25}
+.tx{cursor:pointer}
+.ck{flex:none;width:30px;height:30px;border-radius:50%;border:1.5px solid var(--line2);color:transparent;display:grid;place-items:center;font-size:15px;font-weight:700;margin-left:2px}
+.ck.on{background:var(--good);border-color:var(--good);color:#06281b}
 </style>
 </head>
 <body>
@@ -271,8 +279,8 @@ details.help b{color:var(--text)}
    Tutti i dati restano nel telefono (localStorage).
    ========================================================= */
 const KEY='salvadanaio.v1';
-const APP_VERSION='2.3.1';
-const DATA_V=2;
+const APP_VERSION='2.4';
+const DATA_V=3;
 
 /* ---------------- categorie ---------------- */
 const DEF_OUT=[
@@ -294,8 +302,21 @@ function buildCats(){
 const catOf=id=>catMap[id]||catMap.altro||{id:'altro',name:'Altro',e:'📦'};
 const catList=(type,keep)=>S.cats[type].filter(c=>!c.hidden||c.id===keep);
 const catGrid=(list,sel)=>`<div class="cats">${list.map(c=>`<button class="cat ${sel===c.id?'on':''}" data-c="${c.id}"><span class="e">${c.e}</span>${esc(c.name)}</button>`).join('')}</div>`;
-const WNAME={conto:'Conto corrente',contanti:'Contanti'};
-const WSHORT={conto:'Conto',contanti:'Contanti'};
+const WNAME={conto:'Conto corrente',contanti:'Contanti',carta:'Carta di credito'};
+const WSHORT={conto:'Conto',contanti:'Contanti',carta:'Carta'};
+const cardOn=()=>!!(S&&S.settings&&S.settings.card);
+const WALLETS=()=>cardOn()?['conto','carta','contanti']:['conto','contanti'];
+/* pulsanti "Pagato con": la carta compare solo se attivata (o se il movimento è già sulla carta) */
+function wSeg(sel,opts){
+  opts=opts||{};
+  const list=[['conto',opts.inc?'🏦 Conto':(cardOn()||sel==='carta'?'🏦 Conto':'🏦 Conto / carta')]];
+  if((opts.card&&cardOn())||sel==='carta')list.push(['carta','💳 Carta']);
+  list.push(['contanti','💶 Contanti']);
+  return `<div class="seg${list.length>2?' small':''}" id="wl">${list.map(([k,l])=>`<button data-w="${k}" class="${sel===k?'on':''}">${l}</button>`).join('')}</div>`;
+}
+/* movimenti che si possono ritrovare in un estratto (conto o carta) */
+const canCk=t=>t.type!=='adj'&&(t.wallet!=='contanti'||(!!t.to&&t.to!=='contanti'));
+const todoList=()=>S.tx.filter(t=>canCk(t)&&!t.ok);
 
 /* ---------------- storage ---------------- */
 let S=null, REV=0;
@@ -315,6 +336,10 @@ function migrate(d){
       const adj=d.tx.filter(t=>t.type==='adj'&&t.wallet===w).map(t=>t.date).sort().pop();
       d.lastAlign[w]=adj||d.setup||today();
     }
+  }
+  if(!d.ckInit){
+    for(const t of d.tx){const w=t.wallet!=='contanti'?t.wallet:t.to, la=d.lastAlign&&d.lastAlign[w];if(la&&t.type!=='adj'&&t.date<=la)t.ok=true}
+    d.ckInit=true;
   }
   d.v=DATA_V;
   return d;
@@ -389,7 +414,7 @@ const norm=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''
    CALCOLI
    ========================================================= */
 function balance(w){
-  let b=S.wallets[w].init||0;
+  let b=(S.wallets[w]||{}).init||0;
   for(const t of S.tx){
     if(t.type==='in'&&t.wallet===w)b+=t.amount;
     else if(t.type==='out'&&t.wallet===w)b-=t.amount;
@@ -607,6 +632,7 @@ const chipBtn=(id,label)=>`<button class="chip" id="${id}" style="padding:3px 10
 const miniBar=(pct,col)=>`<div class="mb"><i style="width:${pct}%;background:${col||'var(--gold)'}"></i></div>`;
 
 let UPDATE_READY=false;
+let MOV_V='all';
 let VIEW='home', MOV_M=null, MOV_W='all', MOV_Q='', AN_M=null;
 const ICONS={
   eye:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
@@ -647,7 +673,7 @@ function render(){
 /* ---------------- HOME ---------------- */
 function renderHome(){
   const t=today(), m=mKey(t), p=plan(m,t), E=engine();
-  const bc=balance('conto'), bk=balance('contanti'), tot=r2(bc+bk);
+  const bc=balance('conto'), bk=balance('contanti'), bcard=cardOn()?balance('carta'):0, debt=r2(-bcard), tot=r2(bc+bk+bcard);
   const cw=p.weeks.find(w=>w.cur)||p.weeks[p.weeks.length-1];
   const wst=status(cw.spent,cw.budget,(diffDays(t,cw.start)+1)/(diffDays(cw.end,cw.start)+1));
   const mst=p.out>p.budget?'bad':(p.projected>=p.goal?'good':'warn');
@@ -657,8 +683,8 @@ function renderHome(){
   const wLeft=r2(cw.budget-cw.spent);
   // promemoria allineamento
   const ad=S.settings.alignDays||0;
-  const late=ad?['conto','contanti'].filter(w=>diffDays(t,S.lastAlign[w])>=ad):[];
-  const lateDays=late.length?Math.max(...late.map(w=>diffDays(t,S.lastAlign[w]))):0;
+  const late=ad?WALLETS().filter(w=>diffDays(t,S.lastAlign[w]||S.setup)>=ad):[];
+  const lateDays=late.length?Math.max(...late.map(w=>diffDays(t,S.lastAlign[w]||S.setup))):0;
   // soldi da parte
   const resFunds=r2(S.funds.reduce((s,f)=>s+Math.max(0,E.fundInfo[f.id].bal),0));
   const resGoals=r2(S.goals.reduce((s,g)=>s+Math.max(0,E.goalInfo[g.id].bal),0));
@@ -668,15 +694,17 @@ function renderHome(){
   ${UPDATE_READY?`<div class="banner">✨ <span>È disponibile una nuova versione dell'app</span><button id="updNow">Aggiorna</button></div>`:''}
   ${!S.tipsSeen&&S.tx.length<20?`<div class="banner">👋 <span>Prima volta? Scopri in 2 minuti come funziona</span><button id="tipGo">Leggi</button><button id="tipX" class="x" aria-label="Chiudi">✕</button></div>`:''}
   ${needBackup?`<div class="banner">🛡️ <span>${S.lastBackup?'Ultimo backup oltre 30 giorni fa':'Non hai ancora fatto un backup'}</span><button id="bkNow">Backup</button></div>`:''}
-  ${late.length?`<div class="banner">⚖️ <span>Verifica ${late.length===2?'conto e contanti':late[0]==='conto'?'il saldo del conto':'i contanti'}: ultimo controllo ${lateDays} giorni fa</span><button id="alNow">Verifica</button></div>`:''}
+  ${late.length?`<div class="banner">⚖️ <span>Verifica ${late.length>1?'i saldi':late[0]==='conto'?'il saldo del conto':late[0]==='carta'?'il debito della carta':'i contanti'}: ultimo controllo ${lateDays} giorni fa</span><button id="alNow">Verifica</button></div>`:''}
 
   <div class="card hero">
-    <div class="label">Liquidità totale</div>
+    <div class="label">${cardOn()?'Liquidità netta':'Liquidità totale'}</div>
     <div class="big num">${eur(tot)}</div>
     <div class="wallets">
       <button class="wallet" data-w="conto"><div class="wl">🏦 Conto corrente <span class="sync">allinea</span></div><div class="wv num ${bc<0?'neg':''}">${eur(bc)}</div></button>
       <button class="wallet" data-w="contanti"><div class="wl">💶 Contanti <span class="sync">allinea</span></div><div class="wv num ${bk<0?'neg':''}">${eur(bk)}</div></button>
     </div>
+    ${cardOn()?`<div class="cardrow"><button class="wallet" data-w="carta"><div class="wl">💳 Carta di credito <span class="sync">allinea</span></div><div class="wv num">${debt>0.005?eur(debt)+' <small class="muted" style="font-size:12px;font-weight:400">da pagare</small>':debt<-0.005?eur(-debt)+' <small class="muted" style="font-size:12px;font-weight:400">a credito</small>':'<span class="pos" style="font-size:15px">nessun debito</span>'}</div></button>
+      <button class="paycard" id="payCard">💳<br>Paga<br>carta</button></div>`:''}
     ${hasRes?`<div class="split3">
       <div><small>Accantonati</small><b class="num">${eur0(resFunds)}</b></div>
       <div><small>Obiettivi</small><b class="num">${eur0(resGoals)}</b></div>
@@ -757,28 +785,34 @@ function renderHome(){
   $('#qMng')&&($('#qMng').onclick=quickSheet);
   $('#tipGo')&&($('#tipGo').onclick=helpSheet);
   $('#updNow')&&($('#updNow').onclick=()=>location.reload());
+  $('#payCard')&&($('#payCard').onclick=()=>txSheet(null,{type:'tr',wallet:'conto',to:'carta',amount:debt>0.005?debt:null,note:''}));
   $('#tipX')&&($('#tipX').onclick=()=>{S.tipsSeen=true;save();render()});
   document.querySelectorAll('#v-home [data-loan]').forEach(b=>b.onclick=()=>{const [ti,li]=b.dataset.loan.split('|');loanSheet(ti,li)});
   bindHomeClose(t);
 }
 
 function sortTx(a,b){return b.date.localeCompare(a.date)||(b.ts||0)-(a.ts||0)}
-function txRow(t,withYear){
-  const c=catOf(t.cat);
+function txRow(t,withYear,ck){
+  const c=t.type==='tr'&&t.to==='carta'?{e:'💳',name:'Pagamento carta'}:catOf(t.cat);
   let sign='-',cls='',sub=WSHORT[t.wallet];
   if(t.type==='in'){sign='+';cls='pos'}
   else if(t.type==='adj'){sign=t.amount>=0?'+':'-';cls=t.amount>=0?'pos':''}
   else if(t.type==='tr'){sign='';cls='t2';sub=WSHORT[t.wallet]+' → '+WSHORT[t.to]}
   else if(t.type==='rep'){sign='+';cls='t2'}
-  const title=t.type==='rep'?'Rimborso da '+esc(t.who):t.note?esc(t.note):(t.type==='tr'?(t.wallet==='conto'?'Prelevamento':'Versamento'):c.name);
+  const title=t.type==='rep'?'Rimborso da '+esc(t.who):t.note?esc(t.note):(t.type==='tr'?(t.to==='carta'?'Pagamento carta':t.wallet==='conto'?'Prelevamento':'Versamento'):c.name);
   const extra=t.note&&t.type!=='tr'&&t.note!==c.name?esc(c.name)+' · ':'';
   const fd=t.fund&&fundById(t.fund);
   const fl=(fd?` · ${isGoal(t.fund)?'🎯':'🐷'} ${esc(fd.name)}`:'')+(t.lent?` · 👥 tua parte ${eur(ownAmount(t))}`:'');
-  return `<button class="tx" data-id="${t.id}"><div class="ic">${c.e}</div>
+  return `<div class="tx" role="button" tabindex="0" data-id="${t.id}"><div class="ic">${c.e}</div>
     <div class="mid"><b>${title}</b><small>${extra}${sub}${t.rec?' · 🔁':''}${fl} · ${shortD(t.date)}${withYear?' '+t.date.slice(0,4):''}</small></div>
-    <div class="amt num ${cls}">${sign}${eur(Math.abs(t.amount))}</div></button>`;
+    <div class="amt num ${cls}">${sign}${eur(Math.abs(t.amount))}</div>${ck&&canCk(t)?`<span class="ck ${t.ok?'on':''}" data-ck="1" role="checkbox" aria-checked="${!!t.ok}" aria-label="Verificato sull'estratto">✓</span>`:''}</div>`;
 }
-function bindTxRows(scope){document.querySelectorAll(scope+' .tx[data-id]').forEach(b=>b.onclick=()=>{const t=S.tx.find(x=>x.id===b.dataset.id);t&&txSheet(t)})}
+function bindTxRows(scope){document.querySelectorAll(scope+' .tx[data-id]').forEach(b=>b.onclick=e=>{
+  const t=S.tx.find(x=>x.id===b.dataset.id); if(!t)return;
+  const ck=e.target.closest('[data-ck]');
+  if(ck){t.ok=!t.ok;save();ck.classList.toggle('on',!!t.ok);ck.setAttribute('aria-checked',!!t.ok);const n=$('#ckN');if(n)n.textContent=todoList().filter(x=>MOV_W==='all'||x.wallet===MOV_W||x.to===MOV_W).length;return}
+  txSheet(t);
+})}
 
 /* ---------------- MOVIMENTI ---------------- */
 function renderMov(){
@@ -809,15 +843,32 @@ function renderMovBody(){
       <div class="card" style="padding-top:4px">`;
     if(!res.length)html+='<div class="empty">Nessun movimento trovato.</div>';
     let lastM='';
-    for(const t of res.slice(0,300)){const mm=mKey(t.date);if(mm!==lastM){html+=`<div class="day-h">${monthLabel(mm)}</div>`;lastM=mm}html+=txRow(t)}
+    for(const t of res.slice(0,300)){const mm=mKey(t.date);if(mm!==lastM){html+=`<div class="day-h">${monthLabel(mm)}</div>`;lastM=mm}html+=txRow(t,false,true)}
     if(res.length>300)html+=`<div class="empty">Mostrati i primi 300 risultati.</div>`;
     html+='</div>';
     body.innerHTML=html; bindTxRows('#movBody'); return;
   }
-  const list=S.tx.filter(t=>t.date.startsWith(MOV_M)&&(MOV_W==='all'||t.wallet===MOV_W||t.to===MOV_W)).sort(sortTx);
+  const wf=t=>MOV_W==='all'||t.wallet===MOV_W||t.to===MOV_W;
+  const todo=todoList().filter(wf);
+  const wchips=[['all','Tutti'],['conto','🏦 Conto'],...(cardOn()||MOV_W==='carta'?[['carta','💳 Carta']]:[]),['contanti','💶 Contanti']];
+  const chipsHtml=`<div class="chips">${wchips.map(([k,l])=>`<button class="chip ${MOV_W===k?'on':''}" data-f="${k}">${l}</button>`).join('')}</div>
+    <div class="chips"><button class="chip ${MOV_V==='all'?'on':''}" data-v="all">Tutti i movimenti</button><button class="chip ${MOV_V==='todo'?'on':''}" data-v="todo">Da verificare · <b id="ckN">${todo.length}</b></button></div>`;
+  if(MOV_V==='todo'){
+    html+=chipsHtml+`<div class="card" style="padding-top:4px">
+      <p class="note" style="margin:8px 0 4px">Apri l'elenco dei movimenti nell'app della banca e tocca <b>✓</b> su ogni movimento che ritrovi. Quello che resta qui non l'hai ancora trovato in banca; quello che trovi in banca e qui manca, è da registrare.</p>`;
+    if(!todo.length)html+=`<div class="empty">${MOV_W==='contanti'?'I contanti non hanno un estratto da controllare: per loro c\'è l\'allineamento.':'✓ Tutto verificato.'}</div>`;
+    let lastD='';
+    for(const t of todo.sort(sortTx)){if(t.date!==lastD){html+=`<div class="day-h">${dayLabel(t.date)}${/^(Oggi|Ieri)$/.test(dayLabel(t.date))?'':' '+t.date.slice(0,4)}</div>`;lastD=t.date}html+=txRow(t,false,true)}
+    html+='</div>';
+    body.innerHTML=html;
+    document.querySelectorAll('#movBody [data-f]').forEach(b=>b.onclick=()=>{MOV_W=b.dataset.f;renderMovBody()});
+    document.querySelectorAll('#movBody [data-v]').forEach(b=>b.onclick=()=>{MOV_V=b.dataset.v;renderMovBody()});
+    bindTxRows('#movBody'); return;
+  }
+  const list=S.tx.filter(t=>t.date.startsWith(MOV_M)&&wf(t)).sort(sortTx);
   const f=flows(MOV_M);
   html+=`<div class="monthnav"><button class="iconbtn" id="mPrev">‹</button><b>${monthLabel(MOV_M)}</b><button class="iconbtn" id="mNext">›</button></div>
-  <div class="chips">${[['all','Tutti'],['conto','🏦 Conto'],['contanti','💶 Contanti']].map(([k,l])=>`<button class="chip ${MOV_W===k?'on':''}" data-f="${k}">${l}</button>`).join('')}</div>
+  ${chipsHtml}
   <div class="card"><div class="tot3">
     <div><small>Entrate</small><b class="num pos">${eur0(f.inc)}</b></div>
     <div><small>Uscite</small><b class="num neg">${eur0(f.out)}</b></div>
@@ -826,12 +877,13 @@ function renderMovBody(){
   <div class="card" style="padding-top:4px">`;
   if(!list.length)html+='<div class="empty">Nessun movimento in questo mese.</div>';
   let lastD='';
-  for(const t of list){if(t.date!==lastD){html+=`<div class="day-h">${dayLabel(t.date)}</div>`;lastD=t.date}html+=txRow(t)}
+  for(const t of list){if(t.date!==lastD){html+=`<div class="day-h">${dayLabel(t.date)}</div>`;lastD=t.date}html+=txRow(t,false,true)}
   html+='</div>';
   body.innerHTML=html;
   $('#mPrev').onclick=()=>{MOV_M=addMonths(MOV_M,-1);renderMovBody()};
   $('#mNext').onclick=()=>{MOV_M=addMonths(MOV_M,1);renderMovBody()};
   document.querySelectorAll('#movBody [data-f]').forEach(b=>b.onclick=()=>{MOV_W=b.dataset.f;renderMovBody()});
+  document.querySelectorAll('#movBody [data-v]').forEach(b=>b.onclick=()=>{MOV_V=b.dataset.v;renderMovBody()});
   bindTxRows('#movBody');
 }
 
@@ -930,6 +982,7 @@ const HELP=[
  ['🎯','Obiettivi',`Vacanze, auto nuova, fondo emergenze: fissa una cifra e una data. L'app ti dice <b>quanto mettere da parte ogni mese</b>. I soldi restano sul conto, ma l'app li segna come "da parte": in alto vedi quanti sono davvero <b>liberi</b>.<br>A inizio mese, se hai risparmiato più del previsto, puoi spostare l'extra in un obiettivo con un tocco.`],
  ['👥','Anticipi e rimborsi',`Se paghi anche per altri (cena, regalo di gruppo), registra la spesa intera e tocca <b>Ho pagato anche per altri</b>: come spesa tua conta solo la tua parte.<br>In Home trovi <b>Da ricevere</b>: quando ti restituiscono i soldi, tocca il nome e registra il rimborso. Rientra nel saldo ma non conta come entrata.`],
  ['📊','Analisi',`<b>Mese</b>: dove vanno i soldi, con il confronto rispetto alla tua media degli ultimi 3 mesi (rosso = stai spendendo di più).<br><b>Anno</b>: riepilogo di entrate, spese e risparmio, spese per categoria e <b>spese sanitarie</b> da tenere per la dichiarazione dei redditi.`],
+ ['💳','Carta di credito e verifica',`Se usi una carta di credito, attivala in <b>Impostazioni → Carta di credito</b>. Le spese fatte con la carta scegli "Pagato con: 💳 Carta": aumentano il <b>debito della carta</b> e non toccano il conto. Quando paghi la carta, a mano o con l'addebito automatico, tocca <b>Paga carta</b> in Home: non è una spesa, sposta solo soldi dal conto alla carta.<br>Se allineando il conto manca una cifra e hai un debito sulla carta, l'app ti chiede se è un <b>pagamento della carta</b> che non avevi registrato.<br><b>Spunta ✓</b>: in Movimenti → "Da verificare" apri accanto l'elenco della banca e tocca ✓ su ogni movimento che ritrovi. Quello che resta è da controllare; quello che in banca c'è e qui no, è da registrare.`],
  ['🔒','Privacy e backup',`I dati restano <b>solo su questo telefono</b>: nessuno li vede, nemmeno chi ha creato l'app. L'<b>occhio</b> in alto nasconde tutti gli importi.<br>Per lo stesso motivo, se cambi telefono o cancelli i dati di Chrome i movimenti si perdono: fai ogni tanto <b>Impostazioni → Esegui backup</b> e salva il file su Drive o inviatelo per mail. L'app te lo ricorda ogni 30 giorni.`],
 ];
 function helpSheet(){
@@ -1102,6 +1155,8 @@ function renderSet(){
   <div class="card"><h3>Saldi</h3>
     <button class="row" data-al="conto"><div class="rl">Allinea conto corrente<small>Ultimo controllo: ${dayLabel(S.lastAlign.conto).toLowerCase()}</small></div><div class="rv num">${eur(balance('conto'))} ›</div></button>
     <button class="row" data-al="contanti"><div class="rl">Allinea contanti<small>Ultimo controllo: ${dayLabel(S.lastAlign.contanti).toLowerCase()}</small></div><div class="rv num">${eur(balance('contanti'))} ›</div></button>
+    ${cardOn()?`<button class="row" data-al="carta"><div class="rl">Allinea carta di credito<small>Ultimo controllo: ${dayLabel(S.lastAlign.carta||S.setup).toLowerCase()}</small></div><div class="rv num">${eur(-balance('carta'))} ›</div></button>`:''}
+    <button class="row" id="sCard"><div class="rl">Carta di credito<small>${cardOn()?'Attiva: spese con la carta e pagamenti separati dal conto':'Da attivare se usi una carta di credito'}</small></div><div class="rv">${cardOn()?'attiva':'no'} ›</div></button>
     <button class="row" id="sAlD"><div class="rl">Promemoria di verifica<small>Avviso in Home se non controlli i saldi da tempo</small></div><div class="rv">${ad?'ogni '+ad+' giorni':'disattivato'} ›</div></button>
   </div>
   <div class="card"><h3>Home e aiuto</h3>
@@ -1124,6 +1179,7 @@ function renderSet(){
   $('#rAdd').onclick=()=>recSheet();
   $('#sCats').onclick=()=>catsSheet('out');
   $('#sAlD').onclick=alignDaysSheet;
+  $('#sCard').onclick=cardSheet;
   $('#sHome').onclick=homeSheet;
   $('#sHelp').onclick=helpSheet;
   $('#sInv').onclick=shareGuide;
@@ -1183,11 +1239,11 @@ function txSheet(t,preset){
       <div class="amount"><span>€</span><input id="am" inputmode="decimal" placeholder="0,00" value="${amtIn(st.amount)}" autocomplete="off"></div>
       ${st.type==='tr'?`
         <div class="lbl">Tipo di operazione</div>
-        <div class="seg" id="dir"><button data-d="conto" class="${st.wallet==='conto'?'on':''}">Prelevamento<br><small class="muted">conto → contanti</small></button><button data-d="contanti" class="${st.wallet==='contanti'?'on':''}">Versamento<br><small class="muted">contanti → conto</small></button></div>
-        <p class="note" style="margin:-4px 0 14px">Un prelevamento al bancomat non è una spesa: sposta solo i soldi dal conto al portafoglio.</p>`
+        <div class="seg${trDirs().length>2?' small':''}" id="dir">${trDirs().map(([k,f,to,l,sub])=>`<button data-d="${k}" class="${st.wallet===f&&st.to===to?'on':''}">${l}<br><small class="muted">${sub}</small></button>`).join('')}</div>
+        <p class="note" style="margin:-4px 0 14px" id="trNote">${st.to==='carta'?'Pagare la carta non è una spesa: le spese le hai già registrate quando hai usato la carta.':'Un prelevamento al bancomat non è una spesa: sposta solo i soldi dal conto al portafoglio.'}</p>`
       :`
         <div class="lbl">${st.type==='in'?'Accredito su':'Pagato con'}</div>
-        <div class="seg" id="wl"><button data-w="conto" class="${st.wallet==='conto'?'on':''}">🏦 ${st.type==='in'?'Conto':'Conto / carta'}</button><button data-w="contanti" class="${st.wallet==='contanti'?'on':''}">💶 Contanti</button></div>
+        ${wSeg(st.wallet,{card:st.type==='out',inc:st.type==='in'})}
         <div class="lbl">Categoria</div>
         ${catGrid(cats,st.cat)}
         ${st.type==='out'&&sources.length?`<div class="lbl">Usa soldi messi da parte</div>
@@ -1203,9 +1259,9 @@ function txSheet(t,preset){
       const am=$('#am'); liveAmount(am);
       if(st.type==='out'){bindLent();am.addEventListener('amount',mine)}
       const keep=()=>{st.amount=parseAmt(am.value);st.date=$('#dt').value||today();st.note=$('#nt').value.trim();if(st.type==='out')syncLent()};
-      sh.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{keep();if(st.type!==b.dataset.t){st.type=b.dataset.t;st.cat=null;st.fund=null;if(st.type==='tr'){st.wallet='conto';st.to='contanti'}}draw()});
+      sh.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{keep();if(st.type!==b.dataset.t){st.type=b.dataset.t;st.cat=null;st.fund=null;if(st.type==='tr'){st.wallet='conto';st.to='contanti'}else if(st.wallet==='carta'&&st.type!=='out')st.wallet='conto'}draw()});
       sh.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{st.wallet=b.dataset.w;sh.querySelectorAll('[data-w]').forEach(x=>x.classList.toggle('on',x===b))});
-      sh.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{st.wallet=b.dataset.d;st.to=b.dataset.d==='conto'?'contanti':'conto';sh.querySelectorAll('[data-d]').forEach(x=>x.classList.toggle('on',x===b))});
+      sh.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{const d=trDirs().find(x=>x[0]===b.dataset.d);st.wallet=d[1];st.to=d[2];sh.querySelectorAll('[data-d]').forEach(x=>x.classList.toggle('on',x===b));$('#trNote').textContent=st.to==='carta'?'Pagare la carta non è una spesa: le spese le hai già registrate quando hai usato la carta.':'Un prelevamento al bancomat non è una spesa: sposta solo i soldi dal conto al portafoglio.'});
       sh.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{st.cat=b.dataset.c;sh.querySelectorAll('[data-c]').forEach(x=>x.classList.toggle('on',x===b))});
       sh.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{
         st.fund=b.dataset.src||null;sh.querySelectorAll('[data-src]').forEach(x=>x.classList.toggle('on',x===b));
@@ -1226,7 +1282,7 @@ function txSheet(t,preset){
           if(st.lent.reduce((s,l)=>s+l.amount,0)>st.amount+0.005){toast('La parte degli altri supera il totale');return}
           if(!st.lent.length)delete st.lent;
         }else delete st.lent;
-        if(st.type==='tr'){st.cat='tr';st.to=st.wallet==='conto'?'contanti':'conto'}else delete st.to;
+        if(st.type==='tr'){st.cat='tr';if(!st.to||st.to===st.wallet||!trDirs().some(d=>d[1]===st.wallet&&d[2]===st.to))st.to=st.wallet==='conto'?'contanti':'conto'}else delete st.to;
         if(st.type!=='out'||!st.fund)delete st.fund;
         if(!edit&&$('#qs')&&$('#qs').checked)S.quick.push({id:uid(),type:'out',name:st.note||catOf(st.cat).name,amount:st.amount,wallet:st.wallet,cat:st.cat});
         if(edit){const i=S.tx.findIndex(x=>x.id===st.id);S.tx[i]=st}
@@ -1328,7 +1384,7 @@ function quickEdit(q){
         <div class="field"><label>Importo €</label><input id="am" inputmode="decimal" value="${amtIn(st.amount)}" placeholder="0,00"></div>
       </div>
       ${st.type==='out'?`<div class="lbl">Pagato con</div>
-        <div class="seg"><button data-w="conto" class="${st.wallet==='conto'?'on':''}">🏦 Conto / carta</button><button data-w="contanti" class="${st.wallet==='contanti'?'on':''}">💶 Contanti</button></div>
+        ${wSeg(st.wallet,{card:true})}
         <div class="lbl">Categoria</div>${catGrid(catList('out',st.cat),st.cat)}`
       :'<p class="note" style="margin:-4px 0 14px">Prelevamento dal conto ai contanti.</p>'}
       <button class="btn" id="ok">Salva</button>
@@ -1353,32 +1409,75 @@ function quickEdit(q){
   draw();
 }
 function markAligned(w){S.lastAlign=S.lastAlign||{};S.lastAlign[w]=today()}
+function trDirs(){
+  const d=[['pre','conto','contanti','Prelevamento','conto → contanti'],['ver','contanti','conto','Versamento','contanti → conto']];
+  if(cardOn())d.push(['card','conto','carta','Pago la carta','conto → carta']);
+  return d;
+}
 function alignSheet(w){
-  const cur=balance(w);
+  const isCard=w==='carta', cur=balance(w), shown=isCard?r2(-cur):cur;
+  const debt=cardOn()?r2(-balance('carta')):0;
+  const target=v=>isCard?r2(-v):v;
   openSheet(`<h2>Allinea ${WNAME[w].toLowerCase()}</h2>
-    <p class="t2" style="margin-top:-6px">Saldo secondo l'app: <b class="num">${eur(cur)}</b></p>
-    <button class="btn ghost" id="same" style="margin:0 0 16px">✓ È corretto, il saldo coincide</button>
-    <div class="lbl">Altrimenti inserisci ${w==='conto'?'il saldo reale in banca':'i contanti che hai davvero'}</div>
-    <div class="amount"><span>€</span><input id="am" inputmode="decimal" data-neg="1" placeholder="0,00" autocomplete="off"></div>
+    <p class="t2" style="margin-top:-6px">${isCard?'Debito':'Saldo'} secondo l'app: <b class="num">${eur(shown)}</b></p>
+    <button class="btn ghost" id="same" style="margin:0 0 16px">✓ È corretto, ${isCard?'il debito':'il saldo'} coincide</button>
+    <div class="lbl">Altrimenti inserisci ${isCard?'il debito attuale che vedi nell\'app della banca':w==='conto'?'il saldo reale in banca':'i contanti che hai davvero'}</div>
+    <div class="amount"><span>€</span><input id="am" inputmode="decimal" ${isCard?'':'data-neg="1"'} placeholder="0,00" autocomplete="off"></div>
     <p class="note" id="df" style="text-align:center;min-height:20px"></p>
-    <p class="note">La differenza viene registrata come <b>rettifica</b>: se è negativa conta come spesa non registrata, così il risparmio resta realistico.</p>
+    <button class="btn ghost" id="asCard" style="display:none;margin:0 0 10px"></button>
+    <p class="note">${isCard?'Se il debito è più alto, la differenza conta come spesa con la carta non registrata.':'La differenza viene registrata come <b>rettifica</b>: se è negativa conta come spesa non registrata, così il risparmio resta realistico.'}${w!=='contanti'?' Con "È corretto" i movimenti fino a oggi vengono segnati come verificati.':''}</p>
     <button class="btn" id="ok">Allinea</button>`,()=>{
     const am=$('#am'); liveAmount(am);
-    am.addEventListener('amount',()=>{const v=parseAmt(am.value);$('#df').innerHTML=isFinite(v)?`Differenza: <b class="num ${v-cur>=0?'pos':'neg'}">${v-cur>=0?'+':''}${eur(v-cur)}</b>`:''});
-    $('#same').onclick=()=>{markAligned(w);save();closeSheet();render();toast('Saldo verificato ✓')};
+    am.addEventListener('amount',()=>{
+      const v=parseAmt(am.value), d=isFinite(v)?r2(target(v)-cur):NaN;
+      $('#df').innerHTML=isFinite(d)?(isCard?(d<0?`Debito più alto di <b class="num neg">${eur(-d)}</b>`:d>0?`Debito più basso di <b class="num pos">${eur(d)}</b>`:'Coincide'):`Differenza: <b class="num ${d>=0?'pos':'neg'}">${d>=0?'+':''}${eur(d)}</b>`):'';
+      const b=$('#asCard');
+      if(w==='conto'&&debt>0.005&&d<-0.005){b.style.display='block';b.textContent=`💳 È un pagamento della carta (${eur(-d)})`}else b.style.display='none';
+    });
+    $('#same').onclick=()=>{
+      markAligned(w);
+      if(w!=='contanti')S.tx.forEach(t=>{if(canCk(t)&&(t.wallet===w||t.to===w)&&t.date<=today())t.ok=true});
+      save();closeSheet();render();toast(isCard?'Debito verificato ✓':'Saldo verificato ✓');
+    };
+    $('#asCard').onclick=()=>{
+      const v=parseAmt(am.value), d=r2(target(v)-cur); if(!(d<0))return;
+      S.tx.push({id:uid(),date:today(),type:'tr',amount:-d,wallet:'conto',to:'carta',cat:'tr',note:'',ts:Date.now(),ok:true});
+      markAligned('conto');save();closeSheet();render();toast('Pagamento della carta registrato ✓');
+    };
     $('#ok').onclick=()=>{
-      const v=parseAmt(am.value); if(!isFinite(v)){toast('Inserisci il saldo');return}
-      const d=r2(v-cur); markAligned(w);
+      const v=parseAmt(am.value); if(!isFinite(v)){toast(isCard?'Inserisci il debito':'Inserisci il saldo');return}
+      const d=r2(target(v)-cur); markAligned(w);
       if(Math.abs(d)<0.005){save();closeSheet();render();toast('Già allineato ✓');return}
       S.tx.push({id:uid(),date:today(),type:'adj',amount:d,wallet:w,cat:'adj',note:'',ts:Date.now()});
       save();closeSheet();render();toast('Saldo allineato ✓');
     };
   });
 }
+function cardSheet(){
+  const on=cardOn();
+  openSheet(`<h2>💳 Carta di credito</h2>
+    <p class="note" style="margin:-6px 0 12px">Con la carta attiva, le spese fatte con la carta aumentano il <b>debito della carta</b> e non toccano il conto. Quando paghi la carta (a mano o con l'addebito automatico) registri <b>Pago la carta</b>: non è una spesa, sposta solo i soldi dal conto alla carta. Così conto, carta e contanti corrispondono ognuno a un numero che vedi davvero.</p>
+    ${on?`<button class="btn danger" id="off">Disattiva la carta</button>
+      <p class="note">I movimenti già registrati sulla carta restano. Se la riattivi, ritrovi tutto.</p>`
+    :`<div class="lbl">Debito attuale della carta</div>
+      <div class="amount" style="margin-bottom:6px"><span>€</span><input id="am" inputmode="decimal" placeholder="0,00" autocomplete="off"></div>
+      <p class="note" style="text-align:center;margin:0 0 12px">Lo trovi nell'app della banca. Le spese fatte finora restano sul conto, come le hai registrate.</p>
+      <button class="btn" id="go">Attiva la carta</button>`}`,()=>{
+    if(on){$('#off').onclick=()=>{if(!confirm('Disattivare la carta di credito?'))return;S.settings.card=false;save();closeSheet();render();toast('Carta disattivata')};return}
+    liveAmount($('#am'));
+    $('#go').onclick=()=>{
+      const v=parseAmt($('#am').value), debt=isFinite(v)?v:0;
+      if(!S.wallets.carta)S.wallets.carta={init:-debt};
+      else{const d=r2(-debt-balance('carta'));if(Math.abs(d)>0.004)S.tx.push({id:uid(),date:today(),type:'adj',amount:d,wallet:'carta',cat:'adj',note:'',ts:Date.now()})}
+      S.settings.card=true; markAligned('carta'); save(); closeSheet(); render(); toast('Carta di credito attivata ✓');
+    };
+    setTimeout(()=>$('#am').focus(),280);
+  });
+}
 function alignDaysSheet(){
   const opts=[[7,'7 giorni'],[14,'14 giorni'],[30,'30 giorni'],[0,'Mai']];
   openSheet(`<h2>Promemoria di verifica</h2>
-    <p class="note" style="margin:-6px 0 14px">Se non verifichi il saldo del conto o dei contanti da questo tempo, la Home te lo ricorda. È il controllo che mantiene i numeri affidabili.</p>
+    <p class="note" style="margin:-6px 0 14px">Se non verifichi il saldo del conto, della carta o dei contanti da questo tempo, la Home te lo ricorda. È il controllo che mantiene i numeri affidabili.</p>
     <div class="seg">${opts.map(([v,l])=>`<button data-ad="${v}" class="${S.settings.alignDays===v?'on':''}">${l}</button>`).join('')}</div>`,sh=>{
     sh.querySelectorAll('[data-ad]').forEach(b=>b.onclick=()=>{S.settings.alignDays=+b.dataset.ad;save();closeSheet();render();toast('Salvato ✓')});
   });
@@ -1409,7 +1508,7 @@ function recSheet(r){
         <div class="field"><label>Giorno del mese</label><input id="dy" type="number" inputmode="numeric" min="1" max="31" value="${st.day}"></div>
       </div>
       <div class="lbl">${st.type==='in'?'Accredito su':'Addebito su'}</div>
-      <div class="seg"><button data-w="conto" class="${st.wallet==='conto'?'on':''}">🏦 Conto</button><button data-w="contanti" class="${st.wallet==='contanti'?'on':''}">💶 Contanti</button></div>
+      ${wSeg(st.wallet,{card:st.type==='out',inc:st.type==='in'})}
       <div class="lbl">Categoria</div>
       ${catGrid(cats,st.cat)}
       <p class="note" style="margin:-4px 0 12px">Viene registrato da solo ogni mese in quel giorno${edit?'':', a partire dalla prossima scadenza'}. Se l'importo cambia (es. una bolletta), modifica il singolo movimento.</p>

@@ -1,7 +1,7 @@
 # Salvadanaio: note di progetto
 
 > Promemoria per riprendere il lavoro in una nuova chat.
-> Aggiornato all'8 ottobre 2026, versione **2.3.1** (formato dati `DATA_V = 2`).
+> Aggiornato al 30 novembre 2026, versione **2.4** (formato dati `DATA_V = 3`).
 
 - App: https://fabriziodavi80.github.io/salvadanaio/
 - Guida rapida da condividere: https://fabriziodavi80.github.io/salvadanaio/guida.html
@@ -45,6 +45,8 @@ Web app installabile (PWA) per gestire la liquidità personale: **conto corrente
   - ricorrenti, categorie personalizzabili, saldi e allineamento, intervallo del promemoria di verifica (7/14/30 giorni/mai);
   - sezioni della Home, *Come funziona* (10 argomenti), *Invita qualcuno* (condivide `guida.html`);
   - backup JSON, ripristino, export CSV, cancella tutto.
+- **Carta di credito** (dalla 2.4, da attivare in Impostazioni): terzo portafoglio `carta` con saldo negativo = debito. Spese con "Pagato con: 💳 Carta"; *Pago la carta* = movimento `tr` conto → carta (non è spesa); pulsante "Paga carta" in Home; allineamento del debito; se allineando il conto manca una cifra e c'è debito sulla carta, l'app propone "È un pagamento della carta" (per gli addebiti automatici dimenticati). Liquidità netta = conto + contanti − debito carta.
+- **Verifica** (dalla 2.4): spunta ✓ (`t.ok`) sui movimenti di conto e carta; Movimenti → "Da verificare". "È corretto" nell'allineamento spunta i movimenti di quel portafoglio fino a oggi. La migrazione a `DATA_V 3` spunta in automatico quelli già coperti dall'ultimo allineamento.
 - **Generali**: occhio per nascondere gli importi (scelta ricordata), tasto *indietro* di Android gestito (chiude la finestra, poi torna alla Home), importi sempre con il punto delle migliaia, selettore del mese fatto dall'app.
 
 ### Modello dati
@@ -112,7 +114,7 @@ S = {
 - Requisito principale: **semplice e immediata**, da usare davvero tutti i giorni. Meglio poche funzioni chiare che tante.
 - Stile "finanziario" e professionale: blu notte `#0A1628`, oro `#D4AF37` / `#F0D27A`, verde `#3DBE8B`, rosso `#E5646E`; titoli in Georgia.
 - Mese = **mese di calendario** (dal 1°), non dal giorno dello stipendio. Stipendio abbastanza fisso, tranne 13ª e 14ª (gestite con l'obiettivo del singolo mese).
-- Carta di credito: l'utente salda subito, quindi le spese si registrano come "Conto / carta". Non serve un portafoglio separato per la carta.
+- Carta di credito (revolving, pagata a mano e con addebito automatico circa ogni 15 giorni): dalla 2.4 ha un portafoglio separato, perché registrarla come "Conto / carta" creava confusione nelle quadrature, soprattutto con le spese pagate anche per altri.
 - Il **prelevamento non è una spesa**; le **rettifiche negative sono spese** non registrate; i **rimborsi ricevuti non sono entrate**.
 - Totali annuali solo sui mesi conclusi: il mese in corso gonfierebbe il risparmio.
 - Lingua: tutta l'interfaccia è in italiano.
@@ -139,5 +141,4 @@ S = {
 ### Idee scartate e perché
 - App Java/nativa: troppo onerosa da mantenere e aggiornare.
 - Sincronizzazione tra dispositivi: i 4 utenti sono persone diverse, e servirebbe un server.
-- Portafoglio separato per la carta di credito: l'utente salda subito.
 - Notifiche e backup automatico: richiedono un server, esclusi per privacy.
