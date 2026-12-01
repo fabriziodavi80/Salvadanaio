@@ -279,7 +279,7 @@ details.help b{color:var(--text)}
    Tutti i dati restano nel telefono (localStorage).
    ========================================================= */
 const KEY='salvadanaio.v1';
-const APP_VERSION='2.4';
+const APP_VERSION='2.4.1';
 const DATA_V=3;
 
 /* ---------------- categorie ---------------- */
@@ -1461,7 +1461,8 @@ function cardSheet(){
       <p class="note">I movimenti già registrati sulla carta restano. Se la riattivi, ritrovi tutto.</p>`
     :`<div class="lbl">Debito attuale della carta</div>
       <div class="amount" style="margin-bottom:6px"><span>€</span><input id="am" inputmode="decimal" placeholder="0,00" autocomplete="off"></div>
-      <p class="note" style="text-align:center;margin:0 0 12px">Lo trovi nell'app della banca. Le spese fatte finora restano sul conto, come le hai registrate.</p>
+      <p class="note" style="text-align:center;margin:0 0 8px">Lo trovi nell'app della banca. Le spese fatte finora restano sul conto, come le hai registrate.</p>
+      <p class="note" style="margin:0 0 12px;padding:10px 12px;border:1px solid rgba(230,169,60,.4);border-radius:10px;background:var(--warn-dim);color:var(--text)">⚠️ Le spese già comprese in questo debito <b>non registrarle di nuovo</b> sulla carta, o verranno contate due volte. Se preferisci registrarle una per una (per esempio per segnare un anticipo), lascia qui <b>0</b> e inseriscile con la loro data.</p>
       <button class="btn" id="go">Attiva la carta</button>`}`,()=>{
     if(on){$('#off').onclick=()=>{if(!confirm('Disattivare la carta di credito?'))return;S.settings.card=false;save();closeSheet();render();toast('Carta disattivata')};return}
     liveAmount($('#am'));
